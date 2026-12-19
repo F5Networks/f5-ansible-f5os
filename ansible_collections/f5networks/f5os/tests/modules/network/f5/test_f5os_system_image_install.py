@@ -1131,3 +1131,146 @@ class TestManager(unittest.TestCase):
         with self.assertRaises(F5ModuleError) as err:
             mm.exec_module()
         self.assertIn("does not exists", str(err.exception))
+
+    # --- Platform resolution & transient error recovery tests ---
+
+    def test_present_lazy_platform_detection_rseries(self):
+        """Test state=present when client.platform is initially None, resolved to rSeries."""
+        set_module_args(dict(
+            image_version='1.8.0-14139',
+            state='present',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = None
+        install_data = {
+            "f5-system-image:install": {
+                "install-os-version": "1.8.0-14139",
+                "install-service-version": "1.8.0-14139",
+                "install-status": "success"
+            }
+        }
+        # 1st get in _get_platform: returns 200 -> rSeries Platform
+        # 2nd get in is_still_installing: returns install_data -> success
+        mm.client.get = Mock(return_value={'code': 200, 'contents': install_data})
+        results = mm.exec_module()
+        self.assertFalse(results['changed'])
+
+    def test_present_lazy_platform_detection_velos_controller(self):
+        """Test state=present when client.platform is initially None, resolved to Velos Controller."""
+        set_module_args(dict(
+            image_version='1.8.0-14139',
+            state='present',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = None
+        controller_data = {
+            "f5-system-controller-image:image": {
+                "state": {"controllers": {"controller": [
+                    {"install-status": "success", "os-version": "1.8.0-14139"}
+                ]}}
+            }
+        }
+        # 1st get in _get_platform (rSeries URI): 404
+        # 2nd get in _get_platform (Velos URI): 200
+        # 3rd get in is_still_installing (Velos URI): controller_data -> success
+        mm.client.get = Mock(side_effect=[
+            {'code': 404, 'contents': {}},
+            {'code': 200, 'contents': controller_data},
+            {'code': 200, 'contents': controller_data},
+        ])
+        results = mm.exec_module()
+        self.assertFalse(results['changed'])
+
+    def test_is_still_installing_transient_http_errors_then_success(self):
+        """Test that HTTP 502/503 during install check is treated as still installing."""
+        set_module_args(dict(
+            image_version='1.8.0-14139',
+            state='present',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'rSeries Platform'
+        install_data = {
+            "f5-system-image:install": {
+                "install-os-version": "1.8.0-14139",
+                "install-service-version": "1.8.0-14139",
+                "install-status": "success"
+            }
+        }
+        # 1st get returns 502 (rebooting), 2nd returns 503, 3rd returns success
+        mm.client.get = Mock(side_effect=[
+            {'code': 502, 'contents': 'Bad Gateway'},
+            {'code': 503, 'contents': 'Service Unavailable'},
+            {'code': 200, 'contents': install_data},
+        ])
+        results = mm.exec_module()
+        self.assertFalse(results['changed'])
+
+    def test_is_still_installing_empty_contents_recovers(self):
+        """Test that empty response contents during web service reboot is treated as still installing."""
+        set_module_args(dict(
+            image_version='1.8.0-14139',
+            state='present',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'rSeries Platform'
+        install_data = {
+            "f5-system-image:install": {
+                "install-os-version": "1.8.0-14139",
+                "install-service-version": "1.8.0-14139",
+                "install-status": "success"
+            }
+        }
+        # 1st get returns empty contents during daemon restart, 2nd returns success
+        mm.client.get = Mock(side_effect=[
+            {'code': 500, 'contents': ''},
+            {'code': 200, 'contents': install_data},
+        ])
+        results = mm.exec_module()
+        self.assertFalse(results['changed'])
+
+    def test_is_still_installing_connection_reset_recovers(self):
+        """Test that Connection Reset exception during install check is treated as still installing."""
+        set_module_args(dict(
+            image_version='1.8.0-14139',
+            state='present',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'rSeries Platform'
+        install_data = {
+            "f5-system-image:install": {
+                "install-os-version": "1.8.0-14139",
+                "install-service-version": "1.8.0-14139",
+                "install-status": "success"
+            }
+        }
+        mm.client.get = Mock(side_effect=[
+            ConnectionResetError("Connection reset by peer"),
+            {'code': 200, 'contents': install_data},
+        ])
+        results = mm.exec_module()
+        self.assertFalse(results['changed'])

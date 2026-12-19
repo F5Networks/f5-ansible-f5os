@@ -151,6 +151,40 @@ class TestManager(unittest.TestCase):
         self.assertTrue(results['changed'])
         self.assertEqual(mm.client.post.call_count, 2)
 
+    def test_system_image_import_with_credentials(self):
+        """Test image import passes remote_user and remote_password to API without exposing password in results."""
+        set_module_args(dict(
+            remote_image_url='https://foo.bar.baz.net/foo/bar/F5OS-A-1.8.0-14139.R5R10.CANDIDATE.iso',
+            remote_user='admin',
+            remote_password='secretpassword',
+            local_path="images/staging",
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'rSeries Platform'
+        get_data = {"f5-utils-file-transfer:output": {"entries": [{"name": "F5OS-A-1.8.0-14136.R5R10.CANDIDATE.iso", "date": "string", "size": "string"}]}}
+        import_data = {"f5-utils-file-transfer:output": {"operation-id": "IMPORT-1234"}}
+        mm.client.post = Mock(side_effect=[
+            {'code': 201, 'contents': get_data},
+            {'code': 201, 'contents': import_data},
+        ])
+
+        results = mm.exec_module()
+        self.assertTrue(results['changed'])
+        self.assertEqual(mm.client.post.call_count, 2)
+        # Verify password was passed in the API call payload to /f5-utils-file-transfer:file/import
+        post_call_args = mm.client.post.call_args_list[1]
+        self.assertEqual(post_call_args[0][0], '/f5-utils-file-transfer:file/import')
+        payload = post_call_args[1]['data']
+        self.assertEqual(payload['input'][0]['password'], 'secretpassword')
+        self.assertEqual(payload['input'][0]['username'], 'admin')
+        # Verify password is NOT exposed in the return results
+        self.assertNotIn('remote_password', results)
+        self.assertNotIn('password', results)
+
     def test_system_image_import_v_15(self):
         set_module_args(dict(
             remote_image_url='https://foo.bar.baz.net/foo/bar/F5OS-A-1.8.0-14139.R5R10.CANDIDATE.iso',
@@ -744,6 +778,37 @@ class TestManager(unittest.TestCase):
             mm.exec_module()
         self.assertIn("failed signature verification", str(err.exception))
 
+    def test_is_imported_controller_signature_verification_failed(self):
+        """Test is_imported for CONTROLLER image 'Signature verification failed' status."""
+        set_module_args(dict(
+            remote_image_url='https://server.com/path/F5OS-C-1.8.0-14139.CONTROLLER.iso',
+            local_path="images/staging",
+            state='present',
+            operation_id='Import_12345',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'Velos Controller'
+        transfer_data = {
+            "f5-utils-file-transfer:transfer-operation": [
+                {"operation-id": "Import_12345", "status": "Completed"}
+            ]
+        }
+        controller_data = {"f5-system-image:controller": [
+            {"iso": {"iso": [{"version-iso-controller": "1.8.0-14139", "status": "Signature verification failed"}]}}
+        ]}
+        mm.client.get = Mock(side_effect=[
+            {'code': 200, 'contents': transfer_data},
+            {'code': 200, 'contents': controller_data},
+        ])
+        with self.assertRaises(F5ModuleError) as err:
+            mm.exec_module()
+        self.assertIn("failed signature verification", str(err.exception))
+
     def test_is_imported_partition_image_ready(self):
         """Test is_imported for PARTITION image."""
         set_module_args(dict(
@@ -836,6 +901,37 @@ class TestManager(unittest.TestCase):
             mm.exec_module()
         self.assertIn("failed signature verification", str(err.exception))
 
+    def test_is_imported_partition_signature_verification_failed(self):
+        """Test is_imported for PARTITION image 'Signature verification failed' status."""
+        set_module_args(dict(
+            remote_image_url='https://server.com/path/F5OS-C-1.8.0-14139.PARTITION.iso',
+            local_path="images/staging",
+            state='present',
+            operation_id='Import_12345',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'Velos Controller'
+        transfer_data = {
+            "f5-utils-file-transfer:transfer-operation": [
+                {"operation-id": "Import_12345", "status": "Completed"}
+            ]
+        }
+        partition_data = {"f5-system-image:controller": [
+            {"iso": {"iso": [{"version-iso-partition": "1.8.0-14139", "status": "Signature verification failed"}]}}
+        ]}
+        mm.client.get = Mock(side_effect=[
+            {'code': 200, 'contents': transfer_data},
+            {'code': 200, 'contents': partition_data},
+        ])
+        with self.assertRaises(F5ModuleError) as err:
+            mm.exec_module()
+        self.assertIn("failed signature verification", str(err.exception))
+
     def test_is_imported_rseries_verification_failed(self):
         """Test is_imported for rSeries image verification failure."""
         set_module_args(dict(
@@ -858,6 +954,37 @@ class TestManager(unittest.TestCase):
         }
         image_data = {"f5-system-image:iso": [
             {"version-iso": "1.8.0-14139", "status": "verification-failed", "date": "", "size": "", "type": ""}
+        ]}
+        mm.client.get = Mock(side_effect=[
+            {'code': 200, 'contents': transfer_data},
+            {'code': 200, 'contents': image_data},
+        ])
+        with self.assertRaises(F5ModuleError) as err:
+            mm.exec_module()
+        self.assertIn("failed signature verification", str(err.exception))
+
+    def test_is_imported_rseries_signature_verification_failed(self):
+        """Test is_imported for rSeries image 'Signature verification failed' status."""
+        set_module_args(dict(
+            remote_image_url='https://server.com/path/F5OS-A-1.8.0-14139.R5R10.iso',
+            local_path="images/staging",
+            state='present',
+            operation_id='Import_12345',
+            timeout=300,
+        ))
+        module = AnsibleModule(
+            argument_spec=self.spec.argument_spec,
+            supports_check_mode=self.spec.supports_check_mode,
+        )
+        mm = ModuleManager(module=module)
+        mm.client.platform = 'rSeries Platform'
+        transfer_data = {
+            "f5-utils-file-transfer:transfer-operation": [
+                {"operation-id": "Import_12345", "status": "Completed"}
+            ]
+        }
+        image_data = {"f5-system-image:iso": [
+            {"version-iso": "1.8.0-14139", "status": "Signature verification failed", "date": "", "size": "", "type": ""}
         ]}
         mm.client.get = Mock(side_effect=[
             {'code': 200, 'contents': transfer_data},

@@ -13,8 +13,8 @@ from unittest.mock import Mock, patch
 from unittest import TestCase
 
 from ansible.errors import AnsibleConnectionFailure
-from ansible.module_utils.six.moves.urllib.error import HTTPError
-from ansible.module_utils.six import StringIO
+from io import StringIO
+from urllib.error import HTTPError
 
 
 from ansible_collections.f5networks.f5os.tests.utils.common import (

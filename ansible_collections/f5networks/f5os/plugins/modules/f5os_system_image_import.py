@@ -143,6 +143,7 @@ class Parameters(AnsibleF5Parameters):
         'local_path',
         'image_name',
         'remote_user',
+        'remote_password',
         'message',
         'operation_id',
     ]
@@ -416,7 +417,7 @@ class ModuleManager(object):
                 return True
             if 'verifying' in status:
                 return False
-            if 'verification-failed' in status:
+            if 'verification-failed' in status or 'Signature verification failed' in status:
                 raise F5ModuleError(f"The image: {self.want.image_name} was imported, but it failed signature verification, "
                                     f"remove the image and try again.")
             return False
@@ -431,7 +432,7 @@ class ModuleManager(object):
                 return True
             if 'verifying' in status:
                 return False
-            if 'verification-failed' in status:
+            if 'verification-failed' in status or 'Signature verification failed' in status:
                 raise F5ModuleError(f"The image: {self.want.image_name} was imported, but it failed signature verification, "
                                     f"remove the image and try again.")
             return False
@@ -445,7 +446,7 @@ class ModuleManager(object):
             return True
         if 'verifying' in status:
             return False
-        if 'verification-failed' in status:
+        if 'verification-failed' in status or 'Signature verification failed' in status:
             raise F5ModuleError(f"The image: {self.want.image_name} was imported, but it failed signature verification, "
                                 f"remove the image and try again.")
         return False

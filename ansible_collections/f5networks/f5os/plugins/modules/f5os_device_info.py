@@ -972,9 +972,6 @@ import datetime
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.connection import Connection
-from ansible.module_utils.six import (
-    iteritems, string_types
-)
 
 from ..module_utils.common import (
     F5ModuleError, AnsibleF5Parameters, flatten_boolean
@@ -1003,7 +1000,7 @@ class BaseManager(object):
 class Parameters(AnsibleF5Parameters):
     @property
     def gather_subset(self):
-        if isinstance(self._values['gather_subset'], string_types):
+        if isinstance(self._values['gather_subset'], str):
             self._values['gather_subset'] = [self._values['gather_subset']]
         elif not isinstance(self._values['gather_subset'], list):
             raise F5ModuleError(
@@ -2913,7 +2910,7 @@ def main():
         mm = ModuleManager(module=module, connection=Connection(module._socket_path))
         results = mm.exec_module()
         ansible_facts = dict()
-        for key, value in iteritems(results):
+        for key, value in results.items():
             key = 'ansible_net_%s' % key
             ansible_facts[key] = value
 

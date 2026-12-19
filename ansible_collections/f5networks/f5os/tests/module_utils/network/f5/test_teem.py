@@ -14,8 +14,8 @@ from datetime import datetime
 from unittest.mock import Mock, PropertyMock, patch, mock_open
 from unittest import TestCase
 
-from ansible.module_utils.six.moves.urllib.error import HTTPError
-from ansible.module_utils.six import StringIO
+from io import StringIO
+from urllib.error import HTTPError
 
 from ansible_collections.f5networks.f5os.plugins.module_utils.client import F5Client
 from ansible_collections.f5networks.f5os.plugins.module_utils.constants import TEEM_KEY

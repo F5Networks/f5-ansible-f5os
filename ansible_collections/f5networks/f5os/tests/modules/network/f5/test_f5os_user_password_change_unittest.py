@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 from unittest import TestCase
 
 from ansible.module_utils import basic
-from ansible.module_utils._text import to_bytes
+from ansible.module_utils.common.text.converters import to_bytes
 from ansible_collections.f5networks.f5os.plugins.modules import f5os_user_password_change
 from ansible_collections.f5networks.f5os.plugins.module_utils.common import F5ModuleError
 
@@ -82,6 +82,8 @@ class TestManager(TestCase):
         mock_connection = MagicMock()
         mock_client = MagicMock()
         mock_client.post.return_value = {'code': 200}
+        # The invoking user is 'admin', so admin changes its own password via change-password
+        mock_client.plugin.get_option.return_value = 'admin'
         mm = f5os_user_password_change.ModuleManager(module=module, connection=mock_connection)
         mm.client = mock_client
         results = mm.exec_module()

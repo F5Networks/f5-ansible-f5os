@@ -4,6 +4,27 @@ F5Networks.F5OS Release Notes
 
 .. contents:: Topics
 
+v1.24.0
+=======
+
+Minor Changes
+-------------
+
+- Replaced the deprecated ``ansible.module_utils._text`` imports with ``ansible.module_utils.common.text.converters`` for ansible-core 2.24 compatibility.
+- Replaced the deprecated ``ansible.module_utils.common._collections_compat`` import with ``collections.abc`` for ansible-core 2.24 compatibility.
+- Replaced the deprecated ``ansible.module_utils.six`` imports with Python standard library equivalents for ansible-core 2.24 compatibility.
+- The ``module_utils`` IP address helper no longer imports ``validate_ip_address`` and ``validate_ip_v6_address`` from ``ansible.netcommon``. The collection now implements both validators itself.
+
+Bugfixes
+--------
+
+- f5os httpapi plugin - Lazily determine platform type in get_platform_type if not already set.
+- f5os_system_image_import - Fixes an issue where image signature verification failure is not recognized on F5OS v1.8.4.
+- f5os_system_image_import - remote_password is now sent in image import requests (AUTOTOOL-5379).
+- f5os_system_image_install - Handle transient connection errors, HTTP 502/503/504 responses, and empty responses during device reboot and service restart when polling image install status.
+- f5os_system_image_install - Lazily detect platform type and probe install endpoints when checking installation status if platform is initially unset.
+- f5os_user_password_change - when a user with the admin role changes the password of another account, including ``admin``, the module now uses the set-password API. Previously, any change to the ``admin`` account used the change-password API, even when the invoking user was not ``admin``.
+
 v1.23.0
 =======
 

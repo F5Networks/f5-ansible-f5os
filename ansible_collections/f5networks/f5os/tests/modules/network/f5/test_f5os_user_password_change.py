@@ -125,6 +125,34 @@ class TestManager(unittest.TestCase):
         with self.assertRaises(F5ModuleError):
             mm.exec_module()
 
+    def test_admin_role_user_resets_admin_uses_set_password(self):
+        # Non-admin user with admin role targeting 'admin' must use set-password
+        set_module_args(dict(user_name='admin', old_password='oldpass', new_password='newpass'))
+        module = AnsibleModule(argument_spec=self.spec.argument_spec, supports_check_mode=self.spec.supports_check_mode)
+        mm = ModuleManager(module=module)
+        mm.client = Mock()
+        mm.client.plugin.get_option = Mock(return_value='paul')  # invoking user is not 'admin'
+        mm.client.post = Mock(return_value=dict(code=204, contents={}))
+        results = mm.exec_module()
+        self.assertTrue(results['changed'])
+        mm.client.post.assert_called_once_with(
+            "/openconfig-system:system/aaa/authentication/f5-system-aaa:users/user=admin/config/set-password",
+            data={'password': 'newpass'}
+        )
+
+    def test_admin_user_changes_own_password_uses_change_password(self):
+        # 'admin' changing its own password must still use change-password
+        set_module_args(dict(user_name='admin', old_password='oldpass', new_password='newpass'))
+        module = AnsibleModule(argument_spec=self.spec.argument_spec, supports_check_mode=self.spec.supports_check_mode)
+        mm = ModuleManager(module=module)
+        mm.client = Mock()
+        mm.client.plugin.get_option = Mock(return_value='admin')  # invoking user IS 'admin'
+        mm.client.post = Mock(return_value=dict(code=204, contents={}))
+        results = mm.exec_module()
+        self.assertTrue(results['changed'])
+        call_args = mm.client.post.call_args
+        self.assertIn('change-password', call_args[0][0])
+
     def test_check_mode(self):
         set_module_args(dict(user_name='admin', old_password='oldpass', new_password='newpass',
                              _ansible_check_mode=True))

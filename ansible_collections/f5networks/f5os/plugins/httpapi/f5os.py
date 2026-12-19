@@ -49,9 +49,10 @@ import io
 import json
 import time
 
+from urllib.error import HTTPError
+
 from ansible.module_utils.basic import to_text
 from ansible.plugins.httpapi import HttpApiBase
-from ansible.module_utils.six.moves.urllib.error import HTTPError
 from ansible.errors import AnsibleConnectionFailure
 
 from ansible_collections.f5networks.f5os.plugins.module_utils.constants import (
@@ -202,6 +203,8 @@ class HttpApi(HttpApiBase):
             raise F5ModuleError(response['contents'])
 
     def get_platform_type(self):
+        if not self.platform_type:
+            self._set_platform_type()
         return self.platform_type
 
     def _rseries_software_version(self):

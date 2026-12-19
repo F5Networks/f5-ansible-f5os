@@ -95,6 +95,21 @@ class TestParameters(unittest.TestCase):
         self.assertEqual('2001:0db8:85a3:0000:0000:8a2e:0370:7334', p.ipv6_mgmt_gateway)
         self.assertEqual('2001:0db8:85a3:0000:0000:8a2e:0370:7334/64', p.ipv6_mgmt_address)
 
+    def test_module_parameter_failures_with_prefix_length(self):
+        # Invalid addresses carrying a prefix length must be rejected too
+        p = ModuleParameters(params=dict(
+            ipv4_mgmt_address='300.300.300.300/24',
+            ipv6_mgmt_address='qwert.yuio.pasd.fghj/64',
+        ))
+
+        with self.assertRaises(F5ModuleError) as err1:
+            p.ipv4_mgmt_address()
+        self.assertIn("The specified 'ipv4_mgmt_address' is not a valid IP address", err1.exception.args[0])
+
+        with self.assertRaises(F5ModuleError) as err2:
+            p.ipv6_mgmt_address()
+        self.assertIn("The specified 'ipv6_mgmt_address' is not a valid IP address", err2.exception.args[0])
+
     def test_module_parameter_failures(self):
         args = dict(
             ipv6_mgmt_address='qwert.yuio.pasd.fghj',

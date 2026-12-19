@@ -25,6 +25,7 @@ options:
   old_password:
     description:
       - Current password for the specified user account.
+      - Sent only when the password is changed through the change-password endpoint. Not used when only the password is set.
     type: str
     required: True
   new_password:
@@ -35,7 +36,10 @@ options:
 notes:
   - This module is not idempotent.
   - This Module Manages only local authenticated user accounts.
-  - when httpapi user is C(admin) and module user is non-admin, it will only set the password.
+  - The change-password endpoint is used only when C(user_name) is C(admin) and the httpapi login user is C(admin),
+    or when the httpapi login user changes its own password.
+  - In all other cases, for example when the httpapi login user is C(admin) and changes another account's password,
+    only the password is set through the set-password endpoint and C(old_password) is not used.
 author:
   - Ravinder Reddy (@chinthalapalli)
 '''
@@ -187,7 +191,7 @@ class ModuleManager(object):
 
     def change_password_on_device(self):
         params = self.changes.api_params()
-        if self.want.user_name == 'admin':
+        if self.want.user_name == 'admin' and self.client.plugin.get_option('remote_user') == 'admin':
             uri = f"/authentication/users/user={self.want.user_name}/config/change-password"
             response = self.client.post(uri, data=params, scope=self.scope)
             if response['code'] not in [200, 201, 202, 204]:
