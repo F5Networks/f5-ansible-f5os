@@ -8,9 +8,9 @@ __metaclass__ = type
 
 import json
 
+from io import BytesIO
 from unittest.mock import Mock
 
-from ansible.module_utils.six import BytesIO
 from ansible_collections.f5networks.f5os.plugins.module_utils.constants import BASE_HEADERS
 
 

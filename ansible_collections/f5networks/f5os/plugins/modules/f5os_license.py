@@ -175,7 +175,7 @@ class ModuleParameters(Parameters):
                 "'http://' or 'https://', got: {0}".format(result)
             )
         try:
-            from ansible.module_utils.six.moves.urllib.parse import urlparse
+            from urllib.parse import urlparse
             parsed = urlparse(result)
             if not parsed.hostname:
                 raise F5ModuleError(

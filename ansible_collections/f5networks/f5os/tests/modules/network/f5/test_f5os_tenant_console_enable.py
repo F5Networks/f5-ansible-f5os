@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 from ansible.module_utils import basic
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils._text import to_bytes
+from ansible.module_utils.common.text.converters import to_bytes
 import pytest
 
 # from ansible_collections.f5networks.f5os.plugins.modules import f5os_tenant_console_enable

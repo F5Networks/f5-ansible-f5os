@@ -85,7 +85,7 @@ import datetime
 import time
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.connection import Connection
+from ansible.module_utils.connection import Connection, ConnectionError
 
 from ansible_collections.f5networks.f5os.plugins.module_utils.client import (
     F5Client, send_teem
@@ -374,38 +374,71 @@ class ModuleManager(object):
             "please increase the timeout parameter for long lived actions."
         )
 
+    def _get_platform(self):
+        platform = self.client.platform
+        if platform:
+            return platform
+        uri = "/openconfig-system:system/f5-system-image:image/state/install"
+        response = self.client.get(uri)
+        if response['code'] in [200, 201, 202]:
+            return 'rSeries Platform'
+        elif response['code'] == 404:
+            ctrl_uri = "/openconfig-system:system/f5-system-controller-image:image"
+            ctrl_resp = self.client.get(ctrl_uri)
+            if ctrl_resp['code'] in [200, 201, 202]:
+                return 'Velos Controller'
+        return None
+
     def is_still_installing(self):
         try:
             if self.want.partition_name:
                 uri = "/f5-system-partition:partitions?with-defaults=report-all"
                 response = self.client.get(uri)
+                if response['code'] in [502, 503, 504]:
+                    return True
+                if not response.get('contents') or not str(response['contents']).strip():
+                    return True
                 if response['code'] not in [200, 201, 202]:
-                    raise F5ModuleError(response['contents'])
+                    raise F5ModuleError(f"Failed to check the status of the api: {self.want.image_version} {response['contents']}")
                 if 'f5-system-partition:partitions' in response['contents']:
                     if 'partition' in response['contents']['f5-system-partition:partitions']:
                         if len(response['contents']['f5-system-partition:partitions']['partition']) > 0:
                             for partition in response['contents']['f5-system-partition:partitions']['partition']:
                                 if partition['name'] == self.want.partition_name and 'state' in partition and 'install-status' in partition['state']:
-                                    if partition['state']['install-status'] == ['in-progress', 'switching-role', 'pending']:
+                                    install_status = partition['state']['install-status']
+                                    if isinstance(install_status, list):
+                                        if any(s in ['in-progress', 'switching-role', 'pending'] for s in install_status):
+                                            return True
+                                        elif 'success' in install_status and len(install_status) == 1:
+                                            return False
+                                    elif install_status in ['in-progress', 'switching-role', 'pending']:
                                         return True
-                                    elif partition['state']['install-status'] == "success":
+                                    elif install_status == "success":
                                         return False
-                                    else:
-                                        raise F5ModuleError('Installation Failed with status' + partition['state']['install-status'])
+                                    raise F5ModuleError(f"Installation Failed with status: {install_status}")
 
             else:
-                if self.client.platform == 'rSeries Platform':
+                platform = self._get_platform()
+                if platform == 'rSeries Platform':
                     uri = "/openconfig-system:system/f5-system-image:image/state/install"
                     response = self.client.get(uri)
+                    if response['code'] in [502, 503, 504]:
+                        return True
+                    if not response.get('contents') or not str(response['contents']).strip():
+                        return True
                     if response['code'] not in [200, 201, 202]:
-                        raise F5ModuleError(response['contents'])
+                        raise F5ModuleError(f"Failed to check the status of the api: {self.want.image_version} {response['contents']}")
                     install_status = response['contents'].get('f5-system-image:install', {}).get('install-status', '')
                     return install_status != 'success'
-                elif self.client.platform == 'Velos Controller':
+                elif platform == 'Velos Controller':
                     uri = "/openconfig-system:system/f5-system-controller-image:image"
                     response = self.client.get(uri)
+                    if response['code'] in [502, 503, 504]:
+                        return True
+                    if not response.get('contents') or not str(response['contents']).strip():
+                        return True
                     if response['code'] not in [200, 201, 202]:
-                        raise F5ModuleError(response['contents'])
+                        raise F5ModuleError(f"Failed to check the status of the api: {self.want.image_version} {response['contents']}")
                     controllers = response['contents'].get(
                         'f5-system-controller-image:image', {}
                     ).get('state', {}).get('controllers', {}).get('controller', [])
@@ -419,8 +452,12 @@ class ModuleManager(object):
                     )
                 else:
                     raise F5ModuleError(
-                        f"Unsupported platform for install status check: {self.client.platform}"
+                        f"Unsupported platform for install status check: {platform}"
                     )
+        except F5ModuleError:
+            raise
+        except (ConnectionError, OSError):
+            return True
         except Exception as e:
             if e.__class__.__name__ == 'ConnectionError':
                 return True

@@ -18,11 +18,11 @@ from time import time
 from ssl import SSLError
 from http.client import RemoteDisconnected
 from datetime import datetime
-
-from ansible.module_utils.urls import open_url
-from ansible.module_utils.six.moves.urllib.error import (
+from urllib.error import (
     HTTPError, URLError
 )
+
+from ansible.module_utils.urls import open_url
 
 from .constants import (
     TEEM_ENDPOINT, TEEM_KEY, TEEM_TIMEOUT, TEEM_VERIFY, BASE_HEADERS, CICD_ENV
